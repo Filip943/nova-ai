@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nova</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root{
+    --void: #0a0a0f;
+    --void-2: #111118;
+    --panel: #15151d;
+    --panel-2: #1b1b25;
+    --line: #26262f;
+    --text: #ece9f2;
+    --text-dim: #8b889a;
+
+    /* Agent (Gemini) core — warm, kinetic */
+    --agent-a: #ff8a3d;
+    --agent-b: #ff4d8f;
+
+    /* Plan (Groq) core — cool, analytical */
+    --plan-a: #4d9fff;
+    --plan-b: #7d5cff;
+
+    --core-a: var(--agent-a);
+    --core-b: var(--agent-b);
+
+    --sidebar-w: 268px;
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin:0;
+    height:100vh;
+    background: var(--void);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    display:flex;
+    overflow:hidden;
+  }
+
+  /* ---------- Sidebar ---------- */
+  .sidebar{
+    width: var(--sidebar-w);
+    flex-shrink:0;
+    background: var(--void-2);
+    border-right: 1px solid var(--line);
+    display:flex;
+    flex-direction:column;
+    transition: margin-left .25s ease;
+  }
+  .sidebar.collapsed{ margin-left: calc(-1 * var(--sidebar-w)); }
+
+  .sidebar-top{
+    padding: 16px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sidebar-brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding: 4px 4px 14px;
+  }
+  .core{
+    width: 26px; height:26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, var(--core-a), var(--core-b) 70%);
+    box-shadow: 0 0 16px 1px color-mix(in srgb, var(--core-a) 55%, transparent);
+    transition: background 1.4s cubic-bezier(.4,0,.2,1), box-shadow 1.4s ease;
+    flex-shrink:0;
+  }
+  .sidebar-brand .name{ font-weight:700; font-size:1.05rem; }
+
+  .new-chat-btn{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font-family:'Space Grotesk', sans-serif;
+    font-size: 0.86rem;
+    font-weight:600;
+    cursor:pointer;
+    transition: border-color .2s, background .2s;
+  }
+  .new-chat-btn:hover{ border-color: var(--core-a); background: var(--panel-2); }
+  .new-chat-btn svg{ width:15px; height:15px; flex-shrink:0; }
+
+  .chat-list{
+    flex:1;
+    overflow-y:auto;
+    padding: 10px 10px 14px;
+    display:flex;
+    flex-direction:column;
+    gap: 2px;
+  }
+
+  .list-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:0.66rem;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color: var(--text-dim);
+    padding: 12px 8px 6px;
+  }
+  .list-label:first-child{ padding-top:4px; }
+
+  .chat-item{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding: 9px 8px;
+    border-radius: 9px;
+    cursor:pointer;
+    color: var(--text-dim);
+    position:relative;
+  }
+  .chat-item:hover{ background: var(--panel); }
+  .chat-item.active{ background: var(--panel-2); color: var(--text); }
+
+  .chat-item .dot{
+    width:6px; height:6px;
+    border-radius:50%;
+    flex-shrink:0;
+  }
+  .chat-item.mode-agent .dot{ background: linear-gradient(135deg, var(--agent-a), var(--agent-b)); }
+  .chat-item.mode-plan .dot{ background: linear-gradient(135deg, var(--plan-a), var(--plan-b)); }
+
+  .chat-item .title{
+    flex:1;
+    font-size: 0.84rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chat-item .actions{
+    display:none;
+    gap:2px;
+    flex-shrink:0;
+  }
+  .chat-item:hover .actions{ display:flex; }
+  .chat-item .actions button{
+    width:22px; height:22px;
+    border:none;
+    background:transparent;
+    color: var(--text-dim);
+    cursor:pointer;
+    border-radius:6px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .chat-item .actions button:hover{ background: var(--line); color: var(--text); }
+  .chat-item .actions button svg{ width:13px; height:13px; }
+  .chat-item .actions button.pinned{ color: var(--core-a); }
+
+  .empty-list{
+    padding: 14px 8px;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height:1.5;
+  }
+
+  /* ---------- Main column ---------- */
+  .main-col{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    position:relative;
+  }
+
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--void-2);
+    position: relative;
+    z-index: 2;
+    gap: 14px;
+  }
+
+  .header-left{
+    display:flex;
+    align-items:center;
+    gap: 12px;
+    min-width:0;
+  }
+
+  .sidebar-toggle{
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--text-dim);
+    width:34px; height:34px;
+    border-radius: 9px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-shrink:0;
+    transition: border-color .2s, color .2s;
+  }
+  .sidebar-toggle:hover{ border-color: var(--core-a); color: var(--text); }
+  .sidebar-toggle svg{ width:16px; height:16px; }
+
+  .brand-text{
+    display:flex;
+    flex-direction:column;
+    line-height:1.1;
+    min-width:0;
+  }
+  .brand-text .name{
+    font-weight:700;
+    font-size: 1.02rem;
+    letter-spacing: 0.02em;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .brand-text .mode-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    transition: color .6s ease;
+  }
+
+  .header-right{
+    display:flex;
+    align-items:center;
+    gap: 12px;
+    flex-shrink:0;
+  }
+
+  .mode-switch{
+    display:flex;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 3px;
+    gap:3px;
+  }
+
+  .mode-switch button{
+    border:none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 8px 16px;
+    border-radius: 999px;
+    cursor:pointer;
+    transition: all .3s ease;
+  }
+
+  .mode-switch button.active.agent{
+    background: linear-gradient(135deg, var(--agent-a), var(--agent-b));
+    color: #140a05;
+    font-weight:600;
+  }
+  .mode-switch button.active.plan{
+    background: linear-gradient(135deg, var(--plan-a), var(--plan-b));
+    color: #060a14;
+    font-weight:600;
+  }
+
+  .settings-btn{
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--text-dim);
+    width:36px; height:36px;
+    border-radius: 50%;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition: border-color .2s, color .2s;
+    flex-shrink:0;
+  }
+  .settings-btn:hover{ border-color: var(--core-a); color: var(--text); }
+
+  /* ---------- Chat area ---------- */
+  main{
+    flex:1;
+    overflow-y:auto;
+    padding: 28px 16px 120px;
+    display:flex;
+    justify-content:center;
+  }
+
+  .thread{
+    width:100%;
+    max-width: 760px;
+    display:flex;
+    flex-direction:column;
+    gap: 18px;
+  }
+
+  .empty{
+    margin-top: 14vh;
+    text-align:center;
+    color: var(--text-dim);
+  }
+  .empty .core{
+    width:56px; height:56px;
+    margin: 0 auto 18px;
+  }
+  .empty h2{
+    font-weight:600;
+    font-size:1.4rem;
+    color: var(--text);
+    margin: 0 0 6px;
+  }
+  .empty p{
+    font-size:0.9rem;
+    max-width: 420px;
+    margin: 0 auto;
+    line-height:1.5;
+  }
+
+  .msg{
+    display:flex;
+    gap: 12px;
+    max-width: 100%;
+  }
+  .msg.user{ flex-direction: row-reverse; }
+
+  .avatar{
+    width: 28px; height:28px;
+    border-radius: 50%;
+    flex-shrink:0;
+    margin-top:2px;
+  }
+  .msg.assistant .avatar{
+    background: radial-gradient(circle at 35% 30%, var(--core-a), var(--core-b) 70%);
+  }
+  .msg.user .avatar{
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+
+  .bubble{
+    padding: 12px 16px;
+    border-radius: 14px;
+    line-height: 1.55;
+    font-size: 0.94rem;
+    white-space: pre-wrap;
+    max-width: 78%;
+  }
+  .msg.assistant .bubble{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top-left-radius: 4px;
+  }
+  .msg.user .bubble{
+    background: color-mix(in srgb, var(--core-a) 16%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--core-a) 30%, var(--line));
+    border-top-right-radius: 4px;
+  }
+
+  .bubble.error{
+    border-color: #ff5d5d55;
+    background: #2a1414;
+    color: #ffb3b3;
+  }
+
+  .thinking{
+    display:flex;
+    gap:5px;
+    padding: 4px 0;
+  }
+  .thinking span{
+    width:6px; height:6px; border-radius:50%;
+    background: var(--core-a);
+    animation: pulse 1.1s infinite ease-in-out;
+  }
+  .thinking span:nth-child(2){ animation-delay:.15s; }
+  .thinking span:nth-child(3){ animation-delay:.3s; }
+  @keyframes pulse{
+    0%,80%,100%{ opacity:.25; transform: scale(0.85); }
+    40%{ opacity:1; transform: scale(1); }
+  }
+
+  /* ---------- Composer ---------- */
+  .composer-wrap{
+    position: absolute;
+    bottom:0; left:0; right:0;
+    display:flex;
+    justify-content:center;
+    padding: 16px;
+    background: linear-gradient(to top, var(--void) 55%, transparent);
+    pointer-events:none;
+  }
+  .composer{
+    pointer-events:all;
+    width:100%;
+    max-width: 760px;
+    display:flex;
+    align-items:flex-end;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 10px 10px 10px 18px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+  }
+  .composer textarea{
+    flex:1;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.95rem;
+    line-height:1.5;
+    min-height: 76px;
+    max-height: 320px;
+    padding: 12px 0;
+  }
+  .composer textarea::placeholder{ color: var(--text-dim); }
+
+  .send-btn{
+    width:38px; height:38px;
+    border-radius: 50%;
+    border:none;
+    cursor:pointer;
+    flex-shrink:0;
+    background: linear-gradient(135deg, var(--core-a), var(--core-b));
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition: transform .15s ease, opacity 1.2s ease;
+  }
+  .send-btn:disabled{ opacity:.35; cursor:default; }
+  .send-btn:not(:disabled):hover{ transform: scale(1.06); }
+  .send-btn svg{ width:16px; height:16px; }
+
+  /* ---------- Settings modal ---------- */
+  .overlay{
+    position:fixed; inset:0;
+    background: rgba(5,5,8,0.72);
+    backdrop-filter: blur(3px);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index: 10;
+    padding: 20px;
+  }
+  .overlay.open{ display:flex; }
+
+  .modal{
+    width:100%;
+    max-width: 440px;
+    background: var(--void-2);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 26px;
+  }
+  .modal h3{
+    margin: 0 0 4px;
+    font-size:1.1rem;
+  }
+  .modal .sub{
+    color: var(--text-dim);
+    font-size: 0.82rem;
+    margin: 0 0 20px;
+    line-height:1.5;
+  }
+
+  .field{ margin-bottom: 16px; }
+  .field label{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    color: var(--text-dim);
+    margin-bottom: 7px;
+  }
+  .dot{ width:7px; height:7px; border-radius:50%; }
+  .dot.agent{ background: linear-gradient(135deg, var(--agent-a), var(--agent-b)); }
+  .dot.plan{ background: linear-gradient(135deg, var(--plan-a), var(--plan-b)); }
+
+  .field input{
+    width:100%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 11px 13px;
+    color: var(--text);
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    outline:none;
+    transition: border-color .2s;
+  }
+  .field input:focus{ border-color: var(--core-a); }
+
+  .field .hint{
+    font-size: 0.74rem;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+  .field .hint a{ color: var(--text-dim); }
+
+  .modal-actions{
+    display:flex;
+    gap:10px;
+    margin-top: 22px;
+  }
+  .modal-actions button{
+    flex:1;
+    padding: 11px;
+    border-radius: 10px;
+    border: none;
+    font-family:'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: 0.88rem;
+    cursor:pointer;
+  }
+  .btn-save{
+    background: linear-gradient(135deg, var(--agent-a), var(--plan-a));
+    color: #0a0a0f;
+  }
+  .btn-cancel{
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--text-dim);
+  }
+
+  ::-webkit-scrollbar{ width:8px; }
+  ::-webkit-scrollbar-thumb{ background: var(--line); border-radius:4px; }
+
+  @media (max-width: 720px){
+    :root{ --sidebar-w: 82vw; }
+    .sidebar{ position:fixed; z-index:20; top:0; bottom:0; left:0; box-shadow: 20px 0 40px rgba(0,0,0,0.5); }
+    .sidebar.collapsed{ margin-left: calc(-1 * var(--sidebar-w)); }
+    .sidebar-scrim{ display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:15; }
+    .sidebar-scrim.show{ display:block; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sidebar-scrim" id="scrim" onclick="toggleSidebar(true)"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-top">
+    <div class="sidebar-brand">
+      <div class="core"></div>
+      <span class="name">Nova</span>
+    </div>
+    <button class="new-chat-btn" onclick="newChat()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      New chat
+    </button>
+  </div>
+  <div class="chat-list" id="chatList"></div>
+</aside>
+
+<div class="main-col">
+  <header>
+    <div class="header-left">
+      <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle chat history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="9.5" y1="4" x2="9.5" y2="20"></line></svg>
+      </button>
+      <div class="brand-text">
+        <span class="name" id="chatTitle">New chat</span>
+        <span class="mode-label" id="modeLabel">Agent mode · Gemini</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="mode-switch">
+        <button class="active agent" id="btnAgent" onclick="setMode('agent')">Agent</button>
+        <button class="plan" id="btnPlan" onclick="setMode('plan')">Plan</button>
+      </div>
+
+      <button class="settings-btn" onclick="openSettings()" title="API keys">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div class="thread" id="thread">
+      <div class="empty" id="emptyState">
+        <div class="core"></div>
+        <h2>Nova is idle</h2>
+        <p>Agent mode runs on Gemini for hands-on tasks. Plan mode runs on Groq for fast reasoning and outlines. Add your API keys to begin.</p>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="Message Nova…" onkeydown="handleKey(event)" oninput="autoGrow(this)"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="send()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#0a0a0f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="5 12 12 5 19 12"></polyline>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>API keys</h3>
+    <p class="sub">Stored only in this browser's local storage. Nova sends requests straight from your device to Google and Groq — never through a third-party server.</p>
+
+    <div class="field">
+      <label><span class="dot agent"></span> Gemini API key — Agent mode</label>
+      <input type="password" id="geminiKey" placeholder="AIza…">
+      <div class="hint">From <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a></div>
+    </div>
+
+    <div class="field">
+      <label><span class="dot plan"></span> Groq API key — Plan mode</label>
+      <input type="password" id="groqKey" placeholder="gsk_…">
+      <div class="hint">From <a href="https://console.groq.com/keys" target="_blank">Groq Console</a></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeSettings()">Cancel</button>
+      <button class="btn-save" onclick="saveSettings()">Save keys</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- State ---------- */
+let chats = [];          // {id, title, mode, messages:[{role,content}], pinned, updatedAt}
+let activeId = null;
+let mode = 'agent';
+
+const els = {
+  sidebar: document.getElementById('sidebar'),
+  scrim: document.getElementById('scrim'),
+  chatList: document.getElementById('chatList'),
+  chatTitle: document.getElementById('chatTitle'),
+  thread: document.getElementById('thread'),
+  empty: document.getElementById('emptyState'),
+  input: document.getElementById('input'),
+  sendBtn: document.getElementById('sendBtn'),
+  overlay: document.getElementById('overlay'),
+  modeLabel: document.getElementById('modeLabel'),
+  btnAgent: document.getElementById('btnAgent'),
+  btnPlan: document.getElementById('btnPlan'),
+};
+
+/* ---------- Persistence ---------- */
+function loadChats(){
+  try{
+    chats = JSON.parse(localStorage.getItem('nova_chats') || '[]');
+  }catch(e){ chats = []; }
+}
+function saveChats(){
+  localStorage.setItem('nova_chats', JSON.stringify(chats));
+}
+
+function getActiveChat(){
+  return chats.find(c => c.id === activeId) || null;
+}
+
+/* ---------- Sidebar / chat list ---------- */
+function toggleSidebar(forceClose){
+  const collapsed = forceClose === true ? true : els.sidebar.classList.toggle('collapsed');
+  if(forceClose === true) els.sidebar.classList.add('collapsed');
+  els.scrim.classList.toggle('show', !els.sidebar.classList.contains('collapsed') && window.innerWidth <= 720);
+}
+
+function renderChatList(){
+  els.chatList.innerHTML = '';
+  if(chats.length === 0){
+    const e = document.createElement('div');
+    e.className = 'empty-list';
+    e.textContent = 'No chats yet. Start one with New chat.';
+    els.chatList.appendChild(e);
+    return;
+  }
+
+  const pinned = chats.filter(c => c.pinned).sort((a,b) => b.updatedAt - a.updatedAt);
+  const rest = chats.filter(c => !c.pinned).sort((a,b) => b.updatedAt - a.updatedAt);
+
+  if(pinned.length){
+    els.chatList.appendChild(sectionLabel('Pinned'));
+    pinned.forEach(c => els.chatList.appendChild(chatItemEl(c)));
+  }
+  if(rest.length){
+    els.chatList.appendChild(sectionLabel('Chats'));
+    rest.forEach(c => els.chatList.appendChild(chatItemEl(c)));
+  }
+}
+
+function sectionLabel(text){
+  const d = document.createElement('div');
+  d.className = 'list-label';
+  d.textContent = text;
+  return d;
+}
+
+function chatItemEl(c){
+  const item = document.createElement('div');
+  item.className = 'chat-item mode-' + c.mode + (c.id === activeId ? ' active' : '');
+  item.onclick = () => openChat(c.id);
+
+  const dot = document.createElement('span');
+  dot.className = 'dot';
+
+  const title = document.createElement('span');
+  title.className = 'title';
+  title.textContent = c.title;
+
+  const actions = document.createElement('span');
+  actions.className = 'actions';
+
+  const pinBtn = document.createElement('button');
+  pinBtn.className = c.pinned ? 'pinned' : '';
+  pinBtn.title = c.pinned ? 'Unpin' : 'Pin';
+  pinBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="' + (c.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8"><path d="M12 2 L14 8 L20 9 L15.5 13 L17 20 L12 16.5 L7 20 L8.5 13 L4 9 L10 8 Z"></path></svg>';
+  pinBtn.onclick = (e) => { e.stopPropagation(); togglePin(c.id); };
+
+  const delBtn = document.createElement('button');
+  delBtn.title = 'Delete';
+  delBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+  delBtn.onclick = (e) => { e.stopPropagation(); deleteChat(c.id); };
+
+  actions.appendChild(pinBtn);
+  actions.appendChild(delBtn);
+
+  item.appendChild(dot);
+  item.appendChild(title);
+  item.appendChild(actions);
+  return item;
+}
+
+function togglePin(id){
+  const c = chats.find(c => c.id === id);
+  if(!c) return;
+  c.pinned = !c.pinned;
+  saveChats();
+  renderChatList();
+}
+
+function deleteChat(id){
+  const c = chats.find(c => c.id === id);
+  if(!c) return;
+  if(!confirm('Delete "' + c.title + '"? This cannot be undone.')) return;
+  chats = chats.filter(c => c.id !== id);
+  saveChats();
+  if(activeId === id){
+    if(chats.length){
+      openChat(chats.sort((a,b) => b.updatedAt - a.updatedAt)[0].id);
+    }else{
+      newChat();
+    }
+  }else{
+    renderChatList();
+  }
+}
+
+/* ---------- Chat lifecycle ---------- */
+function makeId(){
+  return 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+}
+
+function newChat(){
+  const c = {
+    id: makeId(),
+    title: 'New chat',
+    mode: mode,
+    messages: [],
+    pinned: false,
+    updatedAt: Date.now()
+  };
+  chats.push(c);
+  saveChats();
+  openChat(c.id);
+  if(window.innerWidth <= 720) toggleSidebar(true);
+}
+
+function openChat(id){
+  const c = chats.find(c => c.id === id);
+  if(!c) return;
+  activeId = id;
+  setMode(c.mode, true);
+  els.chatTitle.textContent = c.title;
+  renderThread(c.messages);
+  renderChatList();
+  if(window.innerWidth <= 720) toggleSidebar(true);
+}
+
+function renderThread(messages){
+  els.thread.innerHTML = '';
+  if(!messages.length){
+    els.thread.appendChild(els.empty);
+    els.empty.style.display = 'block';
+    return;
+  }
+  els.empty.style.display = 'none';
+  messages.forEach(m => addMessageEl(m.role, m.content));
+  scrollDown();
+}
+
+function ensureActiveChat(){
+  if(!activeId || !getActiveChat()){
+    newChat();
+  }
+}
+
+/* ---------- Mode ---------- */
+function setMode(m, skipChatUpdate){
+  mode = m;
+  document.body.style.setProperty('--core-a', m === 'agent' ? getVar('--agent-a') : getVar('--plan-a'));
+  document.body.style.setProperty('--core-b', m === 'agent' ? getVar('--agent-b') : getVar('--plan-b'));
+  els.modeLabel.textContent = m === 'agent' ? 'Agent mode · Gemini' : 'Plan mode · Groq';
+  els.btnAgent.classList.toggle('active', m === 'agent');
+  els.btnPlan.classList.toggle('active', m === 'plan');
+  els.input.placeholder = m === 'agent' ? 'Give Nova a task to act on…' : 'Ask Nova to think it through…';
+
+  if(!skipChatUpdate){
+    const c = getActiveChat();
+    if(c){
+      c.mode = m;
+      saveChats();
+      renderChatList();
+    }
+  }
+}
+
+function getVar(name){
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/* ---------- Composer ---------- */
+function autoGrow(el){
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 320) + 'px';
+}
+
+function handleKey(e){
+  if(e.key === 'Enter' && !e.shiftKey){
+    e.preventDefault();
+    send();
+  }
+}
+
+/* ---------- Settings ---------- */
+function openSettings(){
+  document.getElementById('geminiKey').value = localStorage.getItem('nova_gemini_key') || '';
+  document.getElementById('groqKey').value = localStorage.getItem('nova_groq_key') || '';
+  els.overlay.classList.add('open');
+}
+function closeSettings(){ els.overlay.classList.remove('open'); }
+function saveSettings(){
+  localStorage.setItem('nova_gemini_key', document.getElementById('geminiKey').value.trim());
+  localStorage.setItem('nova_groq_key', document.getElementById('groqKey').value.trim());
+  closeSettings();
+}
+
+/* ---------- Message rendering ---------- */
+function scrollDown(){
+  const m = document.querySelector('main');
+  m.scrollTop = m.scrollHeight;
+}
+
+function addMessageEl(role, text){
+  els.empty.style.display = 'none';
+  const msg = document.createElement('div');
+  msg.className = 'msg ' + role;
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = text;
+  msg.appendChild(avatar);
+  msg.appendChild(bubble);
+  els.thread.appendChild(msg);
+  scrollDown();
+  return bubble;
+}
+
+function addThinking(){
+  els.empty.style.display = 'none';
+  const msg = document.createElement('div');
+  msg.className = 'msg assistant';
+  msg.id = 'thinkingMsg';
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
+  msg.appendChild(avatar);
+  msg.appendChild(bubble);
+  els.thread.appendChild(msg);
+  scrollDown();
+}
+
+function removeThinking(){
+  const t = document.getElementById('thinkingMsg');
+  if(t) t.remove();
+}
+
+function titleFromText(text){
+  const clean = text.trim().replace(/\\s+/g, ' ');
+  return clean.length > 42 ? clean.slice(0, 42) + '…' : (clean || 'New chat');
+}
+
+/* ---------- Send ---------- */
+async function send(){
+  const text = els.input.value.trim();
+  if(!text) return;
+
+  ensureActiveChat();
+  const chat = getActiveChat();
+
+  const keyName = mode === 'agent' ? 'nova_gemini_key' : 'nova_groq_key';
+  const key = localStorage.getItem(keyName);
+  if(!key){
+    addMessageEl('user', text);
+    addMessageEl('assistant', `No ${mode === 'agent' ? 'Gemini' : 'Groq'} API key set yet. Open settings (top right) and add one to use ${mode === 'agent' ? 'Agent' : 'Plan'} mode.`).classList.add('error');
+    els.input.value = '';
+    autoGrow(els.input);
+    return;
+  }
+
+  if(chat.messages.length === 0){
+    chat.title = titleFromText(text);
+    els.chatTitle.textContent = chat.title;
+  }
+
+  addMessageEl('user', text);
+  chat.messages.push({ role: 'user', content: text });
+  chat.updatedAt = Date.now();
+  saveChats();
+  renderChatList();
+
+  els.input.value = '';
+  autoGrow(els.input);
+  els.sendBtn.disabled = true;
+  addThinking();
+
+  try{
+    const reply = mode === 'agent' ? await callGemini(key, chat.messages) : await callGroq(key, chat.messages);
+    removeThinking();
+    addMessageEl('assistant', reply);
+    chat.messages.push({ role: 'assistant', content: reply });
+    chat.updatedAt = Date.now();
+    saveChats();
+    renderChatList();
+  }catch(err){
+    removeThinking();
+    addMessageEl('assistant', 'Request failed: ' + err.message).classList.add('error');
+  }finally{
+    els.sendBtn.disabled = false;
+  }
+}
+
+/* ---------- API calls ---------- */
+async function callGemini(key, hist){
+  const model = 'gemini-3.6-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+  const contents = hist.map(m => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }]
+  }));
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents })
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data.error?.message || 'Gemini request failed');
+  return data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '(empty response)';
+}
+
+async function callGroq(key, hist){
+  const url = 'https://api.groq.com/openai/v1/chat/completions';
+  const messages = [
+    { role: 'system', content: 'You are Nova in Plan mode: help the user think, outline, and reason through problems clearly and concisely.' },
+    ...hist.map(m => ({ role: m.role, content: m.content }))
+  ];
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`
+    },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages
+    })
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data.error?.message || 'Groq request failed');
+  return data.choices?.[0]?.message?.content || '(empty response)';
+}
+
+/* ---------- Init ---------- */
+loadChats();
+if(chats.length){
+  openChat(chats.sort((a,b) => b.updatedAt - a.updatedAt)[0].id);
+}else{
+  newChat();
+}
+if(window.innerWidth <= 720) toggleSidebar(true);
+</script>
+
+</body>
+</html>
